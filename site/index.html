@@ -1,0 +1,535 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+<title>Q 版拼豆图纸生成器</title>
+<style>
+:root{--bg:#fbeff2;--card:#fff;--ink:#3a2e33;--muted:#8a7680;--line:#f1dde3;--accent:#d8748f;--accent2:#fdeef2;--danger:#b4232c;--r:14px}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.55 -apple-system,BlinkMacSystemFont,"PingFang SC","Helvetica Neue","Noto Sans SC",sans-serif;-webkit-tap-highlight-color:transparent}
+.wrap{max-width:720px;margin:0 auto;padding:16px 14px 80px}
+h1{font-size:22px;margin:10px 0 4px}
+.sub{color:var(--muted);font-size:13px;margin:0 0 16px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:16px;margin-bottom:14px}
+.card h2{font-size:16px;margin:0 0 10px;display:flex;align-items:center;gap:8px}
+.step{display:inline-flex;width:22px;height:22px;border-radius:50%;background:var(--accent);color:#fff;font-size:12px;align-items:center;justify-content:center}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+label.opt{display:inline-flex;align-items:center;gap:6px;padding:8px 12px;border:1px solid var(--line);border-radius:999px;cursor:pointer;font-size:14px;background:#fff}
+label.opt input{display:none}
+label.opt.on{border-color:var(--accent);background:var(--accent2);color:var(--accent);font-weight:600}
+button{font:inherit;border:0;border-radius:12px;padding:12px 18px;background:var(--accent);color:#fff;font-weight:600;cursor:pointer}
+button.sec{background:#fff;color:var(--ink);border:1px solid var(--line)}
+button:disabled{opacity:.45;cursor:not-allowed}
+input[type=text],input[type=number]{font:inherit;padding:10px 12px;border:1px solid var(--line);border-radius:10px;width:100%;background:#fff}
+input[type=number]{width:90px}
+.hint{color:var(--muted);font-size:13px;margin-top:6px}
+.err{color:var(--danger);font-size:13px;margin-top:6px}
+.drop{border:2px dashed var(--line);border-radius:var(--r);padding:26px 12px;text-align:center;color:var(--muted);cursor:pointer;background:#fff7f9}
+.drop.on{border-color:var(--accent);color:var(--accent)}
+#cropWrap{position:relative;width:100%;max-width:520px;margin:12px auto 0;user-select:none;touch-action:none;background:#222;border-radius:10px;overflow:hidden}
+#cropCanvas{display:block;width:100%;height:auto}
+#cropBox{position:absolute;border:2px solid #fff;box-shadow:0 0 0 9999px rgba(0,0,0,.45);cursor:move}
+#cropBox .h{position:absolute;width:22px;height:22px;right:-11px;bottom:-11px;background:#fff;border-radius:50%;border:2px solid var(--accent);cursor:nwse-resize}
+.grid3{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.kv{display:flex;justify-content:space-between;font-size:13px;color:var(--muted);padding:3px 0}
+#outWrap{overflow:auto;background:#fff;border:1px solid var(--line);border-radius:10px;padding:6px}
+#outCanvas{display:block;max-width:100%;height:auto;image-rendering:pixelated}
+.legend{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:6px;margin-top:10px}
+.sw{display:flex;align-items:center;gap:8px;font-size:13px;padding:5px 7px;border:1px solid var(--line);border-radius:8px;background:#fff}
+.sw i{width:20px;height:20px;border-radius:5px;border:1px solid rgba(0,0,0,.15);flex:none}
+.sw b{font-family:ui-monospace,Menlo,monospace}
+.sw span{margin-left:auto;color:var(--muted)}
+.bar{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
+.hide{display:none!important}
+.gate{text-align:center;padding:28px 14px}
+.gate input{max-width:260px;text-align:center;font-size:18px;letter-spacing:2px;text-transform:uppercase}
+.small{font-size:12px;color:var(--muted)}
+.range{display:flex;align-items:center;gap:10px}
+.range input[type=range]{flex:1}
+footer{text-align:center;color:var(--muted);font-size:12px;margin-top:20px}
+@media print{body{background:#fff}.noprint{display:none!important}.wrap{max-width:none;padding:0}#outWrap{border:0;overflow:visible}}
+</style>
+</head>
+<body>
+<div class="wrap">
+<h1>Q 版拼豆图纸生成器</h1>
+<p class="sub" id="subNote">上传照片 → 变成可爱 Q 版 → 自动出拼豆图纸。照片只用于生成，不保存。</p>
+
+<!-- 兑换码 -->
+<div class="card gate noprint" id="gateCard">
+  <h2 style="justify-content:center">输入兑换码</h2>
+  <input type="text" id="codeInput" placeholder="例如 PQ-7K3M-Q9XA" autocomplete="off" autocapitalize="characters">
+  <div style="margin-top:12px"><button id="codeBtn">开始使用</button></div>
+  <div class="err hide" id="codeErr">兑换码不对，请核对订单里收到的码（不分大小写）。</div>
+  <p class="small" style="margin-top:14px">兑换码在闲鱼订单的自动发货消息里。付款后没收到请在订单里留言。</p>
+</div>
+
+<div id="app" class="hide">
+
+<!-- 1 上传 -->
+<div class="card noprint">
+  <h2><span class="step">1</span>选照片</h2>
+  <div class="drop" id="drop">点这里选一张照片<br><span class="small">单人或双人正脸、光线均匀的照片效果最好。</span></div>
+  <input type="file" id="file" accept="image/*" class="hide">
+  <div id="cropWrap" class="hide"><canvas id="cropCanvas"></canvas><div id="cropBox"><div class="h"></div></div></div>
+  <div class="hint" id="cropHint">拖动方框选取要拼的区域，拖右下角改大小。</div>
+</div>
+
+<!-- 1.5 Q 版 -->
+<div class="card noprint hide" id="qCard">
+  <h2><span class="step">2</span>变成 Q 版（推荐）</h2>
+  <p class="small" style="margin:0 0 10px">先把方框框住人物（头和肩膀就够），再点下面的按钮。约 20 秒出图，出来后会自动帮你框好、选好尺寸。每个兑换码可生成 2 次。</p>
+  <div class="row">
+    <button id="qBtn">生成 Q 版</button>
+    <span class="small" id="qLeft"></span>
+  </div>
+  <div class="row hide" id="qSwitch" style="margin-top:10px">
+    <label class="opt on"><input type="radio" name="qsrc" value="q" checked> 用 Q 版</label>
+    <label class="opt"><input type="radio" name="qsrc" value="o"> 用原照片</label>
+  </div>
+  <div class="err hide" id="qErr"></div>
+</div>
+
+<!-- 2 规格 -->
+<div class="card noprint">
+  <h2><span class="step">3</span>选规格</h2>
+  <div class="small" style="margin-bottom:6px">豆子型号</div>
+  <div class="row" id="beadSizes"></div>
+  <div class="small" style="margin:12px 0 6px">图纸大小（格数 = 豆子颗数）</div>
+  <div class="row" id="gridSizes"></div>
+  <div class="row" style="margin-top:8px">
+    <span class="small">自定义：</span>
+    <input type="number" id="cw" min="10" max="200" value="29"> <span>×</span>
+    <input type="number" id="ch" min="10" max="200" value="29">
+    <span class="small" id="physSize"></span>
+  </div>
+  <div class="small" style="margin:12px 0 6px">我手里的豆子</div>
+  <div class="row">
+    <select id="kitSel" style="font:inherit;padding:9px 12px;border:1px solid var(--line);border-radius:10px;background:#fff"></select>
+    <span class="small">按盒装选，图纸只用你有的色号</span>
+  </div>
+  <div class="small" style="margin:12px 0 6px">颜色数量（越少越好拼、越像卡通；越多越像照片）</div>
+  <div class="range"><input type="range" id="kColors" min="4" max="40" value="16"><b id="kVal">16</b><span class="small">种</span></div>
+  <div class="row" style="margin-top:10px">
+    <label class="opt"><input type="checkbox" id="optBg"> 淡化白色背景</label>
+    <label class="opt"><input type="checkbox" id="optLine"> 卡通模式（保留黑线）</label>
+    <label class="opt"><input type="checkbox" id="optContrast" checked> 自动增强对比</label>
+  </div>
+  <div class="bar"><button id="genBtn" disabled>生成图纸</button></div>
+</div>
+
+<!-- 3 结果 -->
+<div class="card" id="result" style="display:none">
+  <h2><span class="step noprint">4</span>图纸</h2>
+  <div class="kv"><span>规格</span><span id="rSpec"></span></div>
+  <div class="kv"><span>豆子总数</span><span id="rTotal"></span></div>
+  <div class="kv"><span>颜色种数（MARD 色号）</span><span id="rColors"></span></div>
+  <div class="row noprint" style="margin:8px 0">
+    <label class="opt on"><input type="checkbox" id="showCodes" checked> 格子里显示色号</label>
+    <label class="opt on"><input type="checkbox" id="showGrid" checked> 显示 10 格粗线</label>
+  </div>
+  <div class="small" style="margin:4px 0">成品效果预览（远看）</div>
+  <canvas id="prevCanvas" style="width:180px;height:auto;image-rendering:pixelated;border:1px solid var(--line);border-radius:8px;display:block;margin-bottom:10px"></canvas>
+  <div id="outWrap"><canvas id="outCanvas"></canvas></div>
+  <div class="small" style="margin-top:6px">色号对应 MARD（漫德）色卡。其他品牌请按颜色就近选。</div>
+  <div class="legend" id="legend"></div>
+  <div class="bar noprint">
+    <button id="dlBtn">下载图纸 PNG</button>
+    <button class="sec" id="dlListBtn">下载用量表</button>
+    <button class="sec" id="printBtn">打印 / 存 PDF</button>
+    <button class="sec" id="againBtn">换一张</button>
+  </div>
+</div>
+
+</div><!-- app -->
+<footer class="noprint">生成的图纸可自由保存、打印。兑换码仅限本人使用。</footer>
+</div>
+
+<script id="palette" type="application/json">__PALETTE_JSON__</script>
+<script id="codes" type="application/json">__CODES_JSON__</script>
+<script>
+(function(){
+'use strict';
+// ---------- 配置 ----------
+const CFG = {
+  requireCode: __REQUIRE_CODE__,
+  qWorker: '',                        // 运行时从 qWorkers 里挑第一个能连上的
+  qWorkers: __Q_WORKERS__,            // Q 版中转服务地址列表，空数组=关闭 Q 版功能
+  qPrefix: 'PQ',                     // 以此开头的兑换码可用 Q 版           // false 则不需要兑换码
+  beadSizes: [
+    {id:'s26', label:'2.6mm 小豆（MARD 主流）', mm:2.6, board:52},
+    {id:'s50', label:'5mm 大豆（新手/大画）', mm:5.0, board:29}
+  ],
+  gridSizes: [
+    {w:20,h:20,label:'20×20 小挂件'},
+    {w:26,h:26,label:'26×26 包挂'},
+    {w:29,h:29,label:'29×29 一块板'},
+    {w:40,h:40,label:'40×40 头像'},
+    {w:52,h:52,label:'52×52 相框'},
+    {w:58,h:58,label:'58×58 四合一'}
+  ]
+};
+const PALETTE = JSON.parse(document.getElementById('palette').textContent);
+const CODES = JSON.parse(document.getElementById('codes').textContent); // {salt, hashes:[...]}
+
+// ---------- 兑换码 ----------
+const $ = s=>document.querySelector(s);
+if(location.protocol==='http:' && location.hostname!=='localhost'){ location.replace('https://'+location.host+location.pathname+location.search); }
+// 纯 JS SHA-256 备用（http 或旧浏览器下 crypto.subtle 不可用）
+function sha256JS(str){
+  const K=[0x428a2f98,0x71374491,0xb5c0fbcf,0xe9b5dba5,0x3956c25b,0x59f111f1,0x923f82a4,0xab1c5ed5,0xd807aa98,0x12835b01,0x243185be,0x550c7dc3,0x72be5d74,0x80deb1fe,0x9bdc06a7,0xc19bf174,0xe49b69c1,0xefbe4786,0x0fc19dc6,0x240ca1cc,0x2de92c6f,0x4a7484aa,0x5cb0a9dc,0x76f988da,0x983e5152,0xa831c66d,0xb00327c8,0xbf597fc7,0xc6e00bf3,0xd5a79147,0x06ca6351,0x14292967,0x27b70a85,0x2e1b2138,0x4d2c6dfc,0x53380d13,0x650a7354,0x766a0abb,0x81c2c92e,0x92722c85,0xa2bfe8a1,0xa81a664b,0xc24b8b70,0xc76c51a3,0xd192e819,0xd6990624,0xf40e3585,0x106aa070,0x19a4c116,0x1e376c08,0x2748774c,0x34b0bcb5,0x391c0cb3,0x4ed8aa4a,0x5b9cca4f,0x682e6ff3,0x748f82ee,0x78a5636f,0x84c87814,0x8cc70208,0x90befffa,0xa4506ceb,0xbef9a3f7,0xc67178f2];
+  const b=new TextEncoder().encode(str); const l=b.length; const N=((l+9+63)>>6)<<6; const m=new Uint8Array(N); m.set(b); m[l]=0x80; const dv=new DataView(m.buffer); dv.setUint32(N-4,(l*8)>>>0); dv.setUint32(N-8,Math.floor(l*8/4294967296));
+  let H=[0x6a09e667,0xbb67ae85,0x3c6ef372,0xa54ff53a,0x510e527f,0x9b05688c,0x1f83d9ab,0x5be0cd19]; const w=new Uint32Array(64); const rr=(x,n)=>(x>>>n)|(x<<(32-n));
+  for(let o=0;o<N;o+=64){ for(let i=0;i<16;i++) w[i]=dv.getUint32(o+i*4); for(let i=16;i<64;i++){ const s0=rr(w[i-15],7)^rr(w[i-15],18)^(w[i-15]>>>3), s1=rr(w[i-2],17)^rr(w[i-2],19)^(w[i-2]>>>10); w[i]=(w[i-16]+s0+w[i-7]+s1)>>>0; }
+    let [a,b2,c,d,e,f,g,h]=H; for(let i=0;i<64;i++){ const S1=rr(e,6)^rr(e,11)^rr(e,25), ch=(e&f)^(~e&g), t1=(h+S1+ch+K[i]+w[i])>>>0, S0=rr(a,2)^rr(a,13)^rr(a,22), mj=(a&b2)^(a&c)^(b2&c), t2=(S0+mj)>>>0; h=g;g=f;f=e;e=(d+t1)>>>0;d=c;c=b2;b2=a;a=(t1+t2)>>>0; }
+    H=[(H[0]+a)>>>0,(H[1]+b2)>>>0,(H[2]+c)>>>0,(H[3]+d)>>>0,(H[4]+e)>>>0,(H[5]+f)>>>0,(H[6]+g)>>>0,(H[7]+h)>>>0]; }
+  return H.map(x=>x.toString(16).padStart(8,'0')).join('');
+}
+async function sha256Hex(str){
+  try{ if(crypto && crypto.subtle){ const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(str)); return [...new Uint8Array(buf)].map(b=>b.toString(16).padStart(2,'0')).join(''); } }catch(e){}
+  return sha256JS(str);
+}
+function normCode(c){ return (c||'').toUpperCase().replace(/[^A-Z0-9]/g,''); }
+async function checkCode(c){
+  const n = normCode(c); if(n.length<6) return false;
+  const h = await sha256Hex(CODES.salt + n);
+  if(CODES.hashes.includes(h)) return true;
+  // 本地名单里没有的，去仓库核对（服务器自动生成的码）
+  for(const u of (CFG.qWorker?[CFG.qWorker]:CFG.qWorkers)){ try{ const ctl=new AbortController(); const t=setTimeout(()=>ctl.abort(),5000); const r=await fetch(u+'/check',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({code:n}),signal:ctl.signal}); clearTimeout(t); const j=await r.json(); if(j.ok || j.reason==='used_up') return true; if(j.reason==='bad_code') return false; }catch(e){} }
+  return false;
+}
+function unlock(){ $('#gateCard').classList.add('hide'); $('#app').classList.remove('hide'); }
+async function tryCode(c){
+  if(await checkCode(c)){ try{localStorage.setItem('pd_code',normCode(c));}catch(e){} unlock(); return true; }
+  return false;
+}
+(async()=>{
+  if(!CFG.requireCode){ unlock(); return; }
+  const u = new URL(location.href); const qc = u.searchParams.get('c');
+  let saved=null; try{saved=localStorage.getItem('pd_code');}catch(e){}
+  if(qc && await tryCode(qc)) return;
+  if(saved && await tryCode(saved)) return;
+  if(qc) $('#codeErr').classList.remove('hide');
+})();
+$('#codeBtn').onclick = async()=>{
+  $('#codeBtn').disabled=true; $('#codeBtn').textContent='核对中…';
+  try{ const ok = await tryCode($('#codeInput').value); $('#codeErr').textContent='兑换码不对，请核对订单里收到的码（不分大小写）。'; $('#codeErr').classList.toggle('hide', ok); }
+  catch(e){ $('#codeErr').textContent='出错了：'+e.message+'。请换浏览器打开（如 Safari/Chrome）。'; $('#codeErr').classList.remove('hide'); }
+  $('#codeBtn').disabled=false; $('#codeBtn').textContent='开始使用';
+};
+$('#codeInput').addEventListener('keydown',e=>{ if(e.key==='Enter') $('#codeBtn').click(); });
+
+// ---------- 颜色科学 ----------
+function srgb2lin(c){ c/=255; return c<=0.04045? c/12.92 : Math.pow((c+0.055)/1.055,2.4); }
+function rgb2lab(r,g,b){
+  const R=srgb2lin(r),G=srgb2lin(g),B=srgb2lin(b);
+  let x=(R*0.4124564+G*0.3575761+B*0.1804375)/0.95047;
+  let y=(R*0.2126729+G*0.7151522+B*0.0721750)/1.0;
+  let z=(R*0.0193339+G*0.1191920+B*0.9503041)/1.08883;
+  const f=t=>t>0.008856? Math.cbrt(t) : 7.787*t+16/116;
+  x=f(x);y=f(y);z=f(z);
+  return [116*y-16, 500*(x-y), 200*(y-z)];
+}
+function lab2rgb(L,a,b){
+  let y=(L+16)/116, x=a/500+y, z=y-b/200;
+  const fi=t=>{const t3=t*t*t; return t3>0.008856? t3 : (t-16/116)/7.787;};
+  x=fi(x)*0.95047; y=fi(y)*1.0; z=fi(z)*1.08883;
+  let R=x*3.2404542+y*-1.5371385+z*-0.4985314;
+  let G=x*-0.9692660+y*1.8760108+z*0.0415560;
+  let B=x*0.0556434+y*-0.2040259+z*1.0572252;
+  const g=c=>{c=c<=0.0031308?12.92*c:1.055*Math.pow(c,1/2.4)-0.055; return Math.max(0,Math.min(255,Math.round(c*255)));};
+  return [g(R),g(G),g(B)];
+}
+// CIEDE2000
+function de2000(l1,l2){
+  const [L1,a1,b1]=l1,[L2,a2,b2]=l2;
+  const kL=1,kC=1,kH=1;
+  const C1=Math.hypot(a1,b1),C2=Math.hypot(a2,b2),Cb=(C1+C2)/2;
+  const G=0.5*(1-Math.sqrt(Math.pow(Cb,7)/(Math.pow(Cb,7)+Math.pow(25,7))));
+  const a1p=(1+G)*a1,a2p=(1+G)*a2;
+  const C1p=Math.hypot(a1p,b1),C2p=Math.hypot(a2p,b2);
+  const h=(a,b)=>{ if(a===0&&b===0) return 0; let t=Math.atan2(b,a)*180/Math.PI; return t<0?t+360:t; };
+  const h1p=h(a1p,b1),h2p=h(a2p,b2);
+  const dLp=L2-L1,dCp=C2p-C1p;
+  let dhp; if(C1p*C2p===0) dhp=0; else { dhp=h2p-h1p; if(dhp>180) dhp-=360; else if(dhp<-180) dhp+=360; }
+  const dHp=2*Math.sqrt(C1p*C2p)*Math.sin(dhp*Math.PI/360);
+  const Lbp=(L1+L2)/2,Cbp=(C1p+C2p)/2;
+  let hbp; if(C1p*C2p===0) hbp=h1p+h2p; else { hbp=(h1p+h2p)/2; if(Math.abs(h1p-h2p)>180) hbp+= (h1p+h2p<360)?180:-180; }
+  const T=1-0.17*Math.cos((hbp-30)*Math.PI/180)+0.24*Math.cos(2*hbp*Math.PI/180)+0.32*Math.cos((3*hbp+6)*Math.PI/180)-0.20*Math.cos((4*hbp-63)*Math.PI/180);
+  const dth=30*Math.exp(-Math.pow((hbp-275)/25,2));
+  const RC=2*Math.sqrt(Math.pow(Cbp,7)/(Math.pow(Cbp,7)+Math.pow(25,7)));
+  const SL=1+0.015*Math.pow(Lbp-50,2)/Math.sqrt(20+Math.pow(Lbp-50,2));
+  const SC=1+0.045*Cbp, SH=1+0.015*Cbp*T;
+  const RT=-Math.sin(2*dth*Math.PI/180)*RC;
+  return Math.sqrt(Math.pow(dLp/(kL*SL),2)+Math.pow(dCp/(kC*SC),2)+Math.pow(dHp/(kH*SH),2)+RT*(dCp/(kC*SC))*(dHp/(kH*SH)));
+}
+function hex2rgb(h){ h=h.replace('#',''); return [parseInt(h.slice(0,2),16),parseInt(h.slice(2,4),16),parseInt(h.slice(4,6),16)]; }
+const PAL_ALL = PALETTE.colors.map(c=>{ const rgb=hex2rgb(c.hex); return {code:c.code, hex:c.hex, rgb, lab:rgb2lab(...rgb), set:c.set}; });
+let PAL = PAL_ALL; // 当前可用色号（按盒装筛选后）
+function setKit(key){
+  if(key==='221') PAL = PAL_ALL.filter(p=>p.set==='221');
+  else if(key==='291') PAL = PAL_ALL;
+  else { const s=new Set(PALETTE.kits[key]||[]); PAL = PAL_ALL.filter(p=>s.has(p.code)); }
+  $('#kColors').max = Math.min(40, PAL.length); if(+$('#kColors').value>PAL.length){ $('#kColors').value=PAL.length; $('#kVal').textContent=PAL.length; }
+}
+function nearestPal(lab, exclude){
+  let best=-1,bd=1e9;
+  for(let i=0;i<PAL.length;i++){ if(exclude&&exclude.has(i)) continue; const d=de2000(lab,PAL[i].lab); if(d<bd){bd=d;best=i;} }
+  return best;
+}
+
+// ---------- k-means 限色（Lab 空间，k-means++ 初始化） ----------
+function kmeans(points, k, iters){
+  const n=points.length; if(n<=k){ return {centers:points.slice(), assign:points.map((_,i)=>i)}; }
+  const centers=[]; const d2=new Float64Array(n).fill(Infinity);
+  let idx=Math.floor(Math.random()*n); centers.push(points[idx].slice());
+  for(let c=1;c<k;c++){
+    let sum=0;
+    for(let i=0;i<n;i++){ const p=points[i], q=centers[c-1]; const d=(p[0]-q[0])**2+(p[1]-q[1])**2+(p[2]-q[2])**2; if(d<d2[i]) d2[i]=d; sum+=d2[i]; }
+    let r=Math.random()*sum, pick=n-1;
+    for(let i=0;i<n;i++){ r-=d2[i]; if(r<=0){pick=i;break;} }
+    centers.push(points[pick].slice());
+  }
+  const assign=new Int32Array(n);
+  for(let it=0;it<iters;it++){
+    let changed=0;
+    for(let i=0;i<n;i++){ const p=points[i]; let b=0,bd=Infinity; for(let c=0;c<centers.length;c++){ const q=centers[c]; const d=(p[0]-q[0])**2+(p[1]-q[1])**2+(p[2]-q[2])**2; if(d<bd){bd=d;b=c;} } if(assign[i]!==b){assign[i]=b;changed++;} }
+    const acc=centers.map(()=>[0,0,0,0]);
+    for(let i=0;i<n;i++){ const a=acc[assign[i]],p=points[i]; a[0]+=p[0];a[1]+=p[1];a[2]+=p[2];a[3]++; }
+    for(let c=0;c<centers.length;c++){ if(acc[c][3]>0){ centers[c]=[acc[c][0]/acc[c][3],acc[c][1]/acc[c][3],acc[c][2]/acc[c][3]]; } }
+    if(changed===0) break;
+  }
+  return {centers, assign:Array.from(assign)};
+}
+
+// ---------- 状态 ----------
+let img=null, imgW=0, imgH=0;
+let bead=CFG.beadSizes[0], gw=29, gh=29;
+let crop={x:0,y:0,w:1,h:1}; // 归一化
+let out=null; // {w,h,cells:[palIdx], counts}
+
+// 规格按钮
+function renderOpts(){
+  const bs=$('#beadSizes'); bs.innerHTML='';
+  CFG.beadSizes.forEach(b=>{ const l=document.createElement('label'); l.className='opt'+(b===bead?' on':''); l.innerHTML=`<input type="radio" name="bead">${b.label}`; l.onclick=()=>{bead=b;renderOpts();updatePhys();}; bs.appendChild(l); });
+  const gs=$('#gridSizes'); gs.innerHTML='';
+  CFG.gridSizes.forEach(g=>{ const l=document.createElement('label'); l.className='opt'+(g.w===gw&&g.h===gh?' on':''); l.innerHTML=`<input type="radio" name="grid">${g.label}`; l.onclick=()=>{gw=g.w;gh=g.h;$('#cw').value=gw;$('#ch').value=gh;renderOpts();syncCropAspect();updatePhys();}; gs.appendChild(l); });
+}
+function boards(){ const b=bead.board; return Math.ceil(gw/b)*Math.ceil(gh/b); }
+function updatePhys(){ $('#physSize').textContent = `≈ ${(gw*bead.mm/10).toFixed(1)} × ${(gh*bead.mm/10).toFixed(1)} cm，${gw*gh} 颗，${boards()} 块 ${bead.board}×${bead.board} 板`; }
+// 盒装下拉
+(function(){ const sel=$('#kitSel'); const opts=[['221','MARD 221 全色（默认）'],['291','MARD 291 全色（含特殊色）']];
+  Object.keys(PALETTE.kits).map(Number).sort((a,b)=>a-b).forEach(n=>opts.push([String(n),`MARD ${n} 色盒装`]));
+  opts.forEach(([v,t])=>{ const o=document.createElement('option'); o.value=v; o.textContent=t; sel.appendChild(o); });
+  sel.value='221'; setKit('221'); sel.onchange=()=>setKit(sel.value); })();
+$('#cw').onchange=$('#ch').onchange=()=>{ gw=clamp(+$('#cw').value,10,200); gh=clamp(+$('#ch').value,10,200); $('#cw').value=gw;$('#ch').value=gh; renderOpts(); syncCropAspect(); updatePhys(); };
+$('#kColors').oninput=()=>{ $('#kVal').textContent=$('#kColors').value; };
+document.querySelectorAll('label.opt input[type=checkbox]').forEach(i=>{ i.addEventListener('change',()=>i.closest('label').classList.toggle('on',i.checked)); });
+function clamp(v,a,b){ return Math.max(a,Math.min(b,v||a)); }
+renderOpts(); updatePhys();
+
+// ---------- 上传 + 裁剪 ----------
+const drop=$('#drop'), file=$('#file'), cc=$('#cropCanvas'), cw_=$('#cropWrap'), box=$('#cropBox');
+drop.onclick=()=>file.click();
+drop.ondragover=e=>{e.preventDefault();drop.classList.add('on');};
+drop.ondragleave=()=>drop.classList.remove('on');
+drop.ondrop=e=>{e.preventDefault();drop.classList.remove('on'); if(e.dataTransfer.files[0]) loadFile(e.dataTransfer.files[0]);};
+file.onchange=()=>{ if(file.files[0]) loadFile(file.files[0]); file.value=''; };
+function loadFile(f){
+  const url=URL.createObjectURL(f); const im=new Image();
+  im.onload=()=>{ URL.revokeObjectURL(url); setImage(im); };
+  im.onerror=()=>{ alert('这张图打不开，换一张试试（支持 JPG/PNG/HEIC 转存的 JPG）。'); };
+  im.src=url;
+}
+function setImage(im){
+  const MAX=1600; let w=im.naturalWidth,h=im.naturalHeight; const s=Math.min(1,MAX/Math.max(w,h));
+  const c=document.createElement('canvas'); c.width=Math.round(w*s); c.height=Math.round(h*s);
+  c.getContext('2d').drawImage(im,0,0,c.width,c.height);
+  origImg=c; qImg=null; $('#qSwitch').classList.add('hide'); $('#qBtn').textContent='生成 Q 版';
+  setImageCanvas(c,false);
+  showQCard(); fetchQLeft();
+}
+function setImageCanvas(im,isQ){
+  img=im; imgW=im.width||im.naturalWidth; imgH=im.height||im.naturalHeight;
+  cc.width=imgW; cc.height=imgH; cc.getContext('2d').drawImage(im,0,0,imgW,imgH);
+  cw_.classList.remove('hide'); drop.textContent='换一张照片';
+  syncCropAspect(true);           // Q 版是整张图，重置为居中最大
+  $('#genBtn').disabled=false;
+}
+function syncCropAspect(reset){
+  if(!img) return;
+  const ar=gw/gh; // 目标宽高比
+  let w,h;
+  if(reset){ if(imgW/imgH>ar){ h=1; w=ar*imgH/imgW; } else { w=1; h=(imgW/ar)/imgH; } crop={x:(1-w)/2,y:(1-h)/2,w,h}; }
+  else { // 保持中心，按新比例调整
+    const cx=crop.x+crop.w/2, cy=crop.y+crop.h/2; let pw=crop.w*imgW, ph=pw/ar; if(ph>imgH){ph=imgH;pw=ph*ar;} if(pw>imgW){pw=imgW;ph=pw/ar;}
+    w=pw/imgW; h=ph/imgH; crop={x:clamp(cx-w/2,0,1-w),y:clamp(cy-h/2,0,1-h),w,h};
+  }
+  drawBox();
+}
+function drawBox(){
+  const r=cc.getBoundingClientRect(); box.style.left=(crop.x*r.width)+'px'; box.style.top=(crop.y*r.height)+'px'; box.style.width=(crop.w*r.width)+'px'; box.style.height=(crop.h*r.height)+'px';
+}
+window.addEventListener('resize',drawBox);
+// 拖动/缩放
+let drag=null;
+function pt(e){ const t=e.touches?e.touches[0]:e; const r=cc.getBoundingClientRect(); return {x:(t.clientX-r.left)/r.width,y:(t.clientY-r.top)/r.height}; }
+function down(e){ if(!img) return; const p=pt(e); const isH=e.target.classList.contains('h'); drag={mode:isH?'size':'move',p0:p,c0:{...crop}}; e.preventDefault(); }
+function move(e){ if(!drag) return; const p=pt(e); const dx=p.x-drag.p0.x, dy=p.y-drag.p0.y; const ar=gw/gh;
+  if(drag.mode==='move'){ crop.x=clamp(drag.c0.x+dx,0,1-crop.w); crop.y=clamp(drag.c0.y+dy,0,1-crop.h); }
+  else { let pw=(drag.c0.w+dx)*imgW; pw=Math.max(imgW*0.08,pw); let ph=pw/ar; if(drag.c0.x*imgW+pw>imgW){pw=imgW-drag.c0.x*imgW;ph=pw/ar;} if(drag.c0.y*imgH+ph>imgH){ph=imgH-drag.c0.y*imgH;pw=ph*ar;} crop.w=pw/imgW; crop.h=ph/imgH; }
+  drawBox(); e.preventDefault(); }
+function up(){ drag=null; }
+box.addEventListener('mousedown',down); window.addEventListener('mousemove',move); window.addEventListener('mouseup',up);
+box.addEventListener('touchstart',down,{passive:false}); window.addEventListener('touchmove',move,{passive:false}); window.addEventListener('touchend',up);
+
+
+// ---------- Q 版 ----------
+let origImg=null, qImg=null;
+function currentCode(){ try{ return localStorage.getItem('pd_code')||''; }catch(e){ return ''; } }
+function qEnabled(){ return CFG.qWorkers.length>0 && currentCode().startsWith(CFG.qPrefix); }
+// 选一个能连上的中转地址（自有域名优先）
+(async()=>{ for(const u of CFG.qWorkers){ try{ const ctl=new AbortController(); const t=setTimeout(()=>ctl.abort(),5000); const r=await fetch(u+'/health',{signal:ctl.signal}); clearTimeout(t); if(r.ok){ CFG.qWorker=u; break; } }catch(e){} } if(!CFG.qWorker && CFG.qWorkers.length) CFG.qWorker=CFG.qWorkers[0]; if(img) fetchQLeft(); })();
+function showQCard(){ $('#qCard').classList.toggle('hide', !qEnabled() || !img); }
+async function fetchQLeft(){ if(!qEnabled()) return; try{ const r=await fetch(CFG.qWorker+'/check',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({code:currentCode()})}); const j=await r.json(); $('#qLeft').textContent = j.ok? `还可生成 ${j.left} 次` : '此码的 Q 版次数已用完'; $('#qBtn').disabled=!j.ok; }catch(e){ $('#qLeft').textContent='服务暂时连不上，稍后再试'; } }
+$('#qBtn').onclick=async()=>{
+  if(!origImg) return; $('#qBtn').disabled=true; $('#qBtn').textContent='生成中，约 20 秒…'; $('#qErr').classList.add('hide');
+  try{
+    // 只上传裁剪区域，缩到 768px，减少流量和隐私暴露
+    const sx=crop.x*imgW, sy=crop.y*imgH, sw=crop.w*imgW, sh=crop.h*imgH;
+    const c=document.createElement('canvas'); const sc=Math.min(1,768/Math.max(sw,sh)); c.width=Math.round(sw*sc); c.height=Math.round(sh*sc);
+    c.getContext('2d').drawImage(origImg,sx,sy,sw,sh,0,0,c.width,c.height);
+    const blob=await new Promise(r=>c.toBlob(r,'image/jpeg',0.9));
+    const fd=new FormData(); fd.append('code',currentCode()); fd.append('photo',blob,'p.jpg');
+    const r=await fetch(CFG.qWorker+'/qify',{method:'POST',body:fd}); const j=await r.json();
+    if(!j.ok){ const m={bad_code:'兑换码无效',used_up:'此码的 Q 版次数已用完',daily_cap:'今天的生成名额用完了，明天再来',too_large:'照片太大',provider_error:'生成服务出错，请重试一次'}; throw new Error((m[j.reason]||j.reason)+(j.detail?'：'+j.detail:'')); }
+    const im=new Image(); await new Promise((res,rej)=>{ im.onload=res; im.onerror=rej; im.src=j.image; });
+    qImg=im; $('#qLeft').textContent=`还可生成 ${j.left} 次`; $('#qSwitch').classList.remove('hide');
+    useSource('q');
+  }catch(e){ $('#qErr').textContent='失败：'+e.message; $('#qErr').classList.remove('hide'); }
+  $('#qBtn').disabled=false; $('#qBtn').textContent='再生成一次';
+};
+document.querySelectorAll('input[name=qsrc]').forEach(r=>r.addEventListener('change',()=>{ document.querySelectorAll('input[name=qsrc]').forEach(x=>x.closest('label').classList.toggle('on',x.checked)); useSource(r.value); }));
+function useSource(which){ const im = which==='q'&&qImg ? qImg : origImg; if(!im) return; setImageCanvas(im, which==='q'); if(which==='q'&&qImg){ for(const id of ['optLine','optBg']){ const e=$('#'+id); if(!e.checked){ e.checked=true; e.closest('label').classList.add('on'); } } fitCropToSubject(); if(gw<40){ gw=52; gh=52; $('#cw').value=52; $('#ch').value=52; renderOpts(); syncCropAspect(false); updatePhys(); } } }
+// 把方框自动框到非白色主体上（Q 版是白底）
+function fitCropToSubject(){
+  const c=document.createElement('canvas'); const S=160; c.width=S; c.height=S; const x=c.getContext('2d',{willReadFrequently:true}); x.drawImage(img,0,0,S,S); const d=x.getImageData(0,0,S,S).data;
+  let x0=S,y0=S,x1=-1,y1=-1; for(let j=0;j<S;j++) for(let i=0;i<S;i++){ const k=(j*S+i)*4; if(d[k]<235||d[k+1]<235||d[k+2]<235){ if(i<x0)x0=i; if(i>x1)x1=i; if(j<y0)y0=j; if(j>y1)y1=j; } }
+  if(x1<0) return; const pad=4; x0=Math.max(0,x0-pad); y0=Math.max(0,y0-pad); x1=Math.min(S-1,x1+pad); y1=Math.min(S-1,y1+pad);
+  const ar=gw/gh; let w=(x1-x0+1)/S, h=(y1-y0+1)/S; const cx=(x0+x1+1)/2/S, cy=(y0+y1+1)/2/S;
+  if(w/h>ar) h=w/ar; else w=h*ar; w=Math.min(1,w); h=Math.min(1,h);
+  crop={x:clamp(cx-w/2,0,1-w), y:clamp(cy-h/2,0,1-h), w, h}; drawBox();
+}
+
+// ---------- 生成 ----------
+$('#genBtn').onclick=()=>{ $('#genBtn').disabled=true; $('#genBtn').textContent='生成中…'; setTimeout(()=>{ try{ generate(); } catch(err){ alert('生成失败：'+err.message); } $('#genBtn').disabled=false; $('#genBtn').textContent='生成图纸'; },30); };
+
+function generate(){
+  const k=+$('#kColors').value, fadeBg=$('#optBg').checked, contrast=$('#optContrast').checked;
+  // 1 采样：把裁剪区按 gw×gh 做面积平均
+  const sx=crop.x*imgW, sy=crop.y*imgH, sw=crop.w*imgW, sh=crop.h*imgH;
+  const small=document.createElement('canvas'); small.width=gw; small.height=gh;
+  const sctx=small.getContext('2d',{willReadFrequently:true});
+  // 两段缩放，避免浏览器直接缩放时的锯齿
+  const mid=document.createElement('canvas'); const mw=Math.max(gw*4, 64), mh=Math.round(mw*sh/sw);
+  mid.width=mw; mid.height=mh; const mctx=mid.getContext('2d'); mctx.imageSmoothingQuality='high'; mctx.drawImage(img,sx,sy,sw,sh,0,0,mw,mh);
+  sctx.imageSmoothingQuality='high'; sctx.drawImage(mid,0,0,gw,gh);
+  const d=sctx.getImageData(0,0,gw,gh).data;
+  // 卡通模式：统计每格里"深色描边"像素占比；描边多的格子直接记为黑，其余格子用去掉描边后的平均色
+  const cartoon=$('#optLine').checked; const darkFrac=new Float32Array(gw*gh);
+  if(cartoon){
+    const md=mctx.getImageData(0,0,mw,mh).data; const cw2=mw/gw, ch2=mh/gh;
+    const acc=new Float64Array(gw*gh*4);
+    for(let y=0;y<mh;y++){ const gy=Math.min(gh-1,Math.floor(y/ch2)); for(let x=0;x<mw;x++){ const gx=Math.min(gw-1,Math.floor(x/cw2)); const k=(y*mw+x)*4; const lum=0.299*md[k]+0.587*md[k+1]+0.114*md[k+2]; const gi=gy*gw+gx; const a=gi*4; acc[a+3]++; if(lum<70){ darkFrac[gi]++; } else { acc[a]+=md[k]; acc[a+1]+=md[k+1]; acc[a+2]+=md[k+2]; } } }
+    for(let i=0;i<gw*gh;i++){ const n=acc[i*4+3]; const nd=darkFrac[i]; darkFrac[i]=n?nd/n:0; const nl=n-nd; if(nl>0 && darkFrac[i]<0.5){ d[i*4]=acc[i*4]/nl; d[i*4+1]=acc[i*4+1]/nl; d[i*4+2]=acc[i*4+2]/nl; } }
+  }
+  // 2 转 Lab + 可选对比增强
+  const n=gw*gh; const labs=new Array(n); let Lmin=100,Lmax=0;
+  for(let i=0;i<n;i++){ const l=rgb2lab(d[i*4],d[i*4+1],d[i*4+2]); labs[i]=l; if(l[0]<Lmin)Lmin=l[0]; if(l[0]>Lmax)Lmax=l[0]; }
+  if(contrast && Lmax-Lmin>5){ const lo=Lmin+(Lmax-Lmin)*0.02, hi=Lmax-(Lmax-Lmin)*0.02; for(const l of labs){ l[0]=clamp((l[0]-lo)/(hi-lo)*100,0,100); l[1]*=1.12; l[2]*=1.12; } }
+  // 3 限色：k-means → 每簇映射到最近色号；同色号合并
+  const km=kmeans(labs,k,20);
+  const cluster2pal=km.centers.map(c=>nearestPal(c));
+  // 避免两个簇映到同一色号时颜色塌缩：若重复，第二个簇取次近色
+  const used=new Map();
+  cluster2pal.forEach((p,ci)=>{ if(used.has(p)){ const ex=new Set(cluster2pal); const alt=nearestPal(km.centers[ci],ex); if(alt>=0 && de2000(km.centers[ci],PAL[alt].lab)<8) cluster2pal[ci]=alt; } used.set(cluster2pal[ci],true); });
+  const cells=new Int32Array(n);
+  for(let i=0;i<n;i++) cells[i]=cluster2pal[km.assign[i]];
+  // 3.5 卡通模式：描边占比高的格子直接用最黑色号
+  if(cartoon){ const blackIdx=nearestPal([5,0,0]); for(let i=0;i<n;i++){ if(darkFrac[i]>=0.35) cells[i]=blackIdx; } }
+  // 4 背景淡化：接近白的格子统一为最浅色号
+  if(fadeBg){ const whiteIdx=nearestPal([100,0,0]); for(let i=0;i<n;i++){ const l=labs[i]; if(l[0]>88 && Math.hypot(l[1],l[2])<8) cells[i]=whiteIdx; } }
+  // 5 统计
+  const counts=new Map(); for(let i=0;i<n;i++) counts.set(cells[i],(counts.get(cells[i])||0)+1);
+  out={w:gw,h:gh,cells,counts,pal:PAL};
+  render();
+  $('#result').style.display='block'; $('#result').scrollIntoView({behavior:'smooth'});
+}
+
+function render(){
+  if(!out) return;
+  const showCodes=$('#showCodes').checked, showGrid=$('#showGrid').checked;
+  const cell= showCodes? 28 : 14; const pad=30; // 像素
+  const W=out.w*cell+pad+2, H=out.h*cell+pad+2;
+  const c=$('#outCanvas'); c.width=W; c.height=H; const ctx=c.getContext('2d');
+  ctx.fillStyle='#fff'; ctx.fillRect(0,0,W,H);
+  ctx.font=`${Math.floor(cell*0.38)}px ui-monospace,Menlo,monospace`; ctx.textAlign='center'; ctx.textBaseline='middle';
+  for(let y=0;y<out.h;y++) for(let x=0;x<out.w;x++){
+    const p=out.pal[out.cells[y*out.w+x]]; const X=pad+x*cell, Y=pad+y*cell;
+    ctx.fillStyle=p.hex; ctx.fillRect(X,Y,cell,cell);
+    if(showCodes){ const L=p.lab[0]; ctx.fillStyle = L>60? 'rgba(0,0,0,.78)':'rgba(255,255,255,.9)'; ctx.fillText(p.code,X+cell/2,Y+cell/2+1); }
+  }
+  // 网格
+  ctx.strokeStyle='rgba(0,0,0,.18)'; ctx.lineWidth=1;
+  for(let x=0;x<=out.w;x++){ ctx.beginPath(); ctx.moveTo(pad+x*cell+.5,pad); ctx.lineTo(pad+x*cell+.5,pad+out.h*cell); ctx.stroke(); }
+  for(let y=0;y<=out.h;y++){ ctx.beginPath(); ctx.moveTo(pad,pad+y*cell+.5); ctx.lineTo(pad+out.w*cell,pad+y*cell+.5); ctx.stroke(); }
+  if(showGrid){ ctx.strokeStyle='rgba(0,0,0,.75)'; ctx.lineWidth=2;
+    for(let x=0;x<=out.w;x+=10){ ctx.beginPath(); ctx.moveTo(pad+x*cell,pad); ctx.lineTo(pad+x*cell,pad+out.h*cell); ctx.stroke(); }
+    for(let y=0;y<=out.h;y+=10){ ctx.beginPath(); ctx.moveTo(pad,pad+y*cell); ctx.lineTo(pad+out.w*cell,pad+y*cell); ctx.stroke(); }
+    ctx.beginPath(); ctx.rect(pad,pad,out.w*cell,out.h*cell); ctx.stroke(); }
+  // 坐标
+  ctx.fillStyle='#444'; ctx.font=`${Math.max(10,Math.floor(cell*0.4))}px -apple-system,sans-serif`;
+  for(let x=0;x<out.w;x+=5){ ctx.fillText(String(x+1),pad+x*cell+cell/2,pad/2); }
+  ctx.textAlign='right'; for(let y=0;y<out.h;y+=5){ ctx.fillText(String(y+1),pad-4,pad+y*cell+cell/2); }
+  // 成品预览
+  const pv=$('#prevCanvas'); pv.width=out.w; pv.height=out.h; const pctx=pv.getContext('2d'); const pid=pctx.createImageData(out.w,out.h);
+  for(let i=0;i<out.w*out.h;i++){ const rgb=out.pal[out.cells[i]].rgb; pid.data[i*4]=rgb[0]; pid.data[i*4+1]=rgb[1]; pid.data[i*4+2]=rgb[2]; pid.data[i*4+3]=255; } pctx.putImageData(pid,0,0);
+  // 图例
+  const items=[...out.counts.entries()].sort((a,b)=>b[1]-a[1]);
+  const lg=$('#legend'); lg.innerHTML='';
+  items.forEach(([pi,cnt])=>{ const p=out.pal[pi]; const e=document.createElement('div'); e.className='sw'; e.innerHTML=`<i style="background:${p.hex}"></i><b>${p.code}</b><span>${cnt} 颗</span>`; lg.appendChild(e); });
+  $('#rSpec').textContent=`${out.w}×${out.h} 格，${bead.label.split('（')[0]}，≈ ${(out.w*bead.mm/10).toFixed(1)}×${(out.h*bead.mm/10).toFixed(1)} cm，${boards()} 块 ${bead.board}×${bead.board} 板`;
+  $('#rTotal').textContent=`${out.w*out.h} 颗`;
+  $('#rColors').textContent=`${items.length} 种`;
+}
+$('#showCodes').onchange=$('#showGrid').onchange=render;
+
+// ---------- 导出 ----------
+function fname(ext){ const d=new Date(); return `拼豆图纸_${out.w}x${out.h}_${d.getFullYear()}${String(d.getMonth()+1).padStart(2,'0')}${String(d.getDate()).padStart(2,'0')}.${ext}`; }
+function download(blob,name){ const a=document.createElement('a'); a.href=URL.createObjectURL(blob); a.download=name; document.body.appendChild(a); a.click(); setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove();},500); }
+$('#dlBtn').onclick=()=>{
+  // 合成：图纸 + 下方图例
+  const src=$('#outCanvas'); const items=[...out.counts.entries()].sort((a,b)=>b[1]-a[1]);
+  const cols=Math.max(1,Math.floor(src.width/170)); const rows=Math.ceil(items.length/cols); const lh=26;
+  const c=document.createElement('canvas'); c.width=src.width; c.height=src.height+30+rows*lh+40; const ctx=c.getContext('2d');
+  ctx.fillStyle='#fff'; ctx.fillRect(0,0,c.width,c.height); ctx.drawImage(src,0,0);
+  ctx.fillStyle='#222'; ctx.font='bold 15px -apple-system,sans-serif'; ctx.textAlign='left'; ctx.textBaseline='middle';
+  ctx.fillText(`${out.w}×${out.h} 格 · ${out.w*out.h} 颗 · ${items.length} 色 · MARD 色号`, 10, src.height+16);
+  ctx.font='13px ui-monospace,Menlo,monospace';
+  items.forEach(([pi,cnt],i)=>{ const p=out.pal[pi]; const x=10+(i%cols)*170, y=src.height+34+Math.floor(i/cols)*lh; ctx.fillStyle=p.hex; ctx.fillRect(x,y,18,18); ctx.strokeStyle='rgba(0,0,0,.2)'; ctx.strokeRect(x+.5,y+.5,17,17); ctx.fillStyle='#222'; ctx.fillText(`${p.code}  ${cnt}颗`, x+24, y+9); });
+  c.toBlob(b=>download(b,fname('png')),'image/png');
+};
+$('#dlListBtn').onclick=()=>{
+  const items=[...out.counts.entries()].sort((a,b)=>b[1]-a[1]);
+  let t=`拼豆用量表（MARD 色号）\n规格：${out.w}×${out.h} 格，${bead.label}\n总数：${out.w*out.h} 颗，${items.length} 种颜色\n\n色号\t颗数\n`;
+  items.forEach(([pi,cnt])=>{ t+=`${out.pal[pi].code}\t${cnt}\n`; });
+  t+='\n提示：按颗数多买 10% 备用。';
+  download(new Blob([t],{type:'text/plain;charset=utf-8'}),fname('txt'));
+};
+$('#printBtn').onclick=()=>window.print();
+$('#againBtn').onclick=()=>{ $('#result').style.display='none'; window.scrollTo({top:0,behavior:'smooth'}); };
+})();
+</script>
+</body>
+</html>

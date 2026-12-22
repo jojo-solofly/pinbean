@@ -1,0 +1,9 @@
+# secrets / runtime data — never commit
+tools/codes.json
+tools/codes_*.txt
+tools/kv_bulk_*.json
+tools/admin_token.txt
+tools/import_url*.txt
+dist/
+*.m4a
+__pycache__/
